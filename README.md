@@ -8,6 +8,17 @@ This script provides a menu-driven interface to run the other setup, removal, an
 - Rebuild/reload existing React, Vite, or Express instances.
 - View git remote URLs for all instances.
 
+## Running a setup script without prompts
+The three setup scripts accept `--name`, `--id` and `--domain`. Passing `--name` answers every question, so the script can run unattended, for example over SSH:
+
+```
+ssh user@server '~/scripts/setup-new-vite-app.sh --name "My App"'
+```
+
+The ID defaults to the name in lowercase with hyphens, and the URL to `<id>.<domain>`. Without flags the scripts ask the same questions as before. A setup script stops before creating anything if the app directory or the domain's Apache config already exists.
+
+None of the scripts ask for a sudo password when sudo works without one.
+
 ## [setup-new-domain.sh](https://github.com/fcc-lol/server-setup-scripts/blob/main/setup-new-domain.sh)
 #### Setup an Apache VirtualHost for a domain or subdomain serving PHP or HTML
 
