@@ -32,9 +32,15 @@ clean_app_id() {
 # Clean APP_ID
 APP_ID=$(clean_app_id "$APP_ID")
 
-# Prompt for sudo password
-read -s -p "Enter sudo password: " SUDO_PASSWORD
-echo
+# Prompt for sudo password, unless sudo works without one
+if sudo -kn true 2>/dev/null; then
+    SUDO_NEEDS_PASSWORD=false
+    SUDO_PASSWORD=""
+else
+    SUDO_NEEDS_PASSWORD=true
+    read -s -p "Enter sudo password: " SUDO_PASSWORD
+    echo
+fi
 
 # Function to keep sudo session alive
 keep_sudo_alive() {
@@ -53,14 +59,18 @@ if ! echo "$SUDO_PASSWORD" | sudo -kS echo > /dev/null 2>&1; then
     exit 1
 fi
 
-# Start the keep-alive function in the background
-keep_sudo_alive &
-SUDO_KEEP_ALIVE_PID=$!
+if [ "$SUDO_NEEDS_PASSWORD" = true ]; then
+    # Start the keep-alive function in the background
+    keep_sudo_alive &
+    SUDO_KEEP_ALIVE_PID=$!
 
-# Make sure to kill the keep-alive process on exit
-trap 'kill $SUDO_KEEP_ALIVE_PID' EXIT
+    # Make sure to kill the keep-alive process on exit
+    trap 'kill $SUDO_KEEP_ALIVE_PID' EXIT
 
-echo -e "${BOLD_GREEN}SUCCESS${END_COLOR} Password correct"
+    echo -e "${BOLD_GREEN}SUCCESS${END_COLOR} Password correct"
+else
+    echo -e "${BOLD_GREEN}SUCCESS${END_COLOR} sudo works without a password"
+fi
 
 # Find the DOMAIN_NAME from setup-log.json
 SETUP_LOG_FILE="$APPS_DIRECTORY/$APP_ID/setup-log.json"

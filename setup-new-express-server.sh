@@ -43,12 +43,39 @@ generate_service_id() {
   echo "$1" | tr '[:upper:]' '[:lower:]' | tr ' ' '-'
 }
 
-# Prompt for the service name and generate the default app ID
-read -p "Service Name (Title Case): " SERVICE_NAME
+# Parse CLI arguments. Anything passed as a flag is not asked for below.
+SERVICE_NAME=""
+SERVICE_ID=""
+DOMAIN_NAME=""
+while [[ "$#" -gt 0 ]]; do
+    case $1 in
+        --name) SERVICE_NAME="$2"; shift ;;
+        --id|--service-id) SERVICE_ID="$2"; shift ;;
+        --domain) DOMAIN_NAME="$2"; shift ;;
+        *) echo "Unknown parameter passed: $1"; exit 1 ;;
+    esac
+    shift
+done
+
+# With --name the script asks no questions: the ID and URL take their defaults
+# unless --id or --domain are passed too. Without it, prompt as usual.
+if [ -n "$SERVICE_NAME" ]; then
+    ASK_QUESTIONS=false
+else
+    ASK_QUESTIONS=true
+    read -p "Service Name (Title Case): " SERVICE_NAME
+fi
+
+if [ -z "$SERVICE_NAME" ]; then
+    echo -e "${BOLD_RED}FAILED${END_COLOR} A service name is required"
+    exit 1
+fi
 DEFAULT_SERVICE_ID=$(generate_service_id "$SERVICE_NAME")
 
 # Prompt for the service ID with the default value
-read -p "Service ID (Default: "${DEFAULT_SERVICE_ID}"): " SERVICE_ID
+if [ -z "$SERVICE_ID" ] && [ "$ASK_QUESTIONS" = true ]; then
+    read -p "Service ID (Default: "${DEFAULT_SERVICE_ID}"): " SERVICE_ID
+fi
 SERVICE_ID=${SERVICE_ID:-$DEFAULT_SERVICE_ID}
 GITHUB_REPO="$GITHUB_USER/$SERVICE_ID"
 ZC_DOMAIN_NAME="$SERVICE_ID.$ZC_DOMAIN"
@@ -57,8 +84,20 @@ ZM_DOMAIN_NAME="$SERVICE_ID.$ZM_DOMAIN"
 # Prompt for the domain name with the default value
 DEFAULT_DOMAIN_NAME="$SERVICE_ID.$DOMAIN"
 
-read -p "URL (Default: "${DEFAULT_DOMAIN_NAME}"): " DOMAIN_NAME
+if [ -z "$DOMAIN_NAME" ] && [ "$ASK_QUESTIONS" = true ]; then
+    read -p "URL (Default: "${DEFAULT_DOMAIN_NAME}"): " DOMAIN_NAME
+fi
 DOMAIN_NAME=${DOMAIN_NAME:-$DEFAULT_DOMAIN_NAME}
+
+# Stop here if the ID or domain is taken, rather than writing over an existing service
+if [ -e "$SERVICES_DIRECTORY/$SERVICE_ID" ]; then
+    echo -e "${BOLD_RED}FAILED${END_COLOR} $SERVICES_DIRECTORY/$SERVICE_ID already exists"
+    exit 1
+fi
+if [ -e "/etc/apache2/sites-available/$DOMAIN_NAME.conf" ]; then
+    echo -e "${BOLD_RED}FAILED${END_COLOR} A site for $DOMAIN_NAME already exists"
+    exit 1
+fi
 SECONDARY_DOMAIN_NAME="$SERVICE_ID.$SECONDARY_DOMAIN"
 
 echo " "
@@ -86,9 +125,15 @@ echo "Host: localhost:$PORT"
 
 echo " "
 
-# Prompt for sudo password
-read -s -p "Enter sudo password: " SUDO_PASSWORD
-echo
+# Prompt for sudo password, unless sudo works without one
+if sudo -kn true 2>/dev/null; then
+    SUDO_NEEDS_PASSWORD=false
+    SUDO_PASSWORD=""
+else
+    SUDO_NEEDS_PASSWORD=true
+    read -s -p "Enter sudo password: " SUDO_PASSWORD
+    echo
+fi
 
 # Function to keep sudo session alive
 keep_sudo_alive() {
@@ -107,14 +152,18 @@ if ! echo "$SUDO_PASSWORD" | sudo -kS echo > /dev/null 2>&1; then
     exit 1
 fi
 
-# Start the keep-alive function in the background
-keep_sudo_alive &
-SUDO_KEEP_ALIVE_PID=$!
+if [ "$SUDO_NEEDS_PASSWORD" = true ]; then
+    # Start the keep-alive function in the background
+    keep_sudo_alive &
+    SUDO_KEEP_ALIVE_PID=$!
 
-# Make sure to kill the keep-alive process on exit
-trap 'kill $SUDO_KEEP_ALIVE_PID' EXIT
+    # Make sure to kill the keep-alive process on exit
+    trap 'kill $SUDO_KEEP_ALIVE_PID' EXIT
 
-echo -e "${BOLD_GREEN}SUCCESS${END_COLOR} Password correct"
+    echo -e "${BOLD_GREEN}SUCCESS${END_COLOR} Password correct"
+else
+    echo -e "${BOLD_GREEN}SUCCESS${END_COLOR} sudo works without a password"
+fi
 
 # Create root directory for service
 if echo "$SUDO_PASSWORD" | sudo -S mkdir -p "$SERVICES_DIRECTORY/$SERVICE_ID"; then

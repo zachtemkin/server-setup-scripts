@@ -65,9 +65,10 @@ A collection of bash scripts for provisioning and managing web instances on a re
 
 ## Script Conventions
 
-- All scripts accept CLI flags (e.g., `--app-id`, `--service-id`) or fall back to interactive prompts.
+- All scripts accept CLI flags or fall back to interactive prompts. Setup scripts take `--name`, `--id` and `--domain`; with `--name` they ask no questions and use the defaults for anything not passed. Rebuild, restart and remove scripts take `--app-id` or `--service-id`.
 - App/service IDs are lowercase-hyphenated versions of the title-case name.
-- Sudo password is prompted once and kept alive in the background via a loop.
+- Setup scripts stop before creating anything if the name is empty, or if the app directory or the domain's Apache config already exists.
+- The sudo password is only asked for when sudo needs one. When one is entered it is kept alive in the background via a loop.
 - Each step prints `SUCCESS` (green) or `FAILED` (red) and continues regardless of failure (non-fatal pattern).
 - `host-manager.sh` parses `CLONE_COMMAND:git clone ...` from setup script output to display the git remote.
 - The `display_git_remotes` function in host-manager reads `github_repo` from each instance's `setup-log.json`, falling back to the server SSH path for older instances.
